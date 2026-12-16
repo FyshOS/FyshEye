@@ -1,6 +1,11 @@
 package main
 
 import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
@@ -13,6 +18,7 @@ func main() {
 
 	g := newGUI()
 	w := g.makeWindow(a)
+	g.selectStartTab()
 
 	g.setupActions()
 	w.ShowAndRun()
@@ -48,4 +54,32 @@ func (g *gui) setupActions() {
 
 	m.onSample = []func(){overview.update, processes.update, resources.update, storage.update, settings.update}
 	m.start()
+}
+
+// selectStartTab reads the command line and opens the tab asked for with "-tab".
+func (g *gui) selectStartTab() {
+	tabs := findTabs(g.win.Content())
+	if tabs == nil {
+		return
+	}
+	names := make([]string, len(tabs.Items))
+	for i, item := range tabs.Items {
+		names[i] = strings.ToLower(item.Text)
+	}
+
+	name := flag.String("tab", "", "the tab to open, one of: "+strings.Join(names, ", "))
+	flag.Parse()
+	if *name == "" {
+		return
+	}
+
+	for i, n := range names {
+		if strings.EqualFold(n, *name) {
+			tabs.SelectIndex(i)
+			return
+		}
+	}
+	fmt.Fprintf(flag.CommandLine.Output(), "unknown tab %q\n", *name)
+	flag.Usage()
+	os.Exit(2)
 }
