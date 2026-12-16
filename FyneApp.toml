@@ -1,0 +1,6 @@
+[Details]
+Name = "FyshEye"
+ID = "com.fyshos.fysheye"
+
+[Migrations]
+fyneDo = true

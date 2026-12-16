@@ -1,0 +1,601 @@
+{
+  "Apptrix": {
+    "Version": "1"
+  },
+  "Metadata": {
+    "height": 582,
+    "width": 713
+  },
+  "Screens": [
+    {
+      "Object": {
+        "Type": "*fyne.Container",
+        "Layout": "Stack",
+        "Objects": [
+          {
+            "Type": "*container.AppTabs",
+            "Struct": {
+              "Items": [
+                {
+                  "Content": {
+                    "Type": "*fyne.Container",
+                    "Layout": "Border",
+                    "Objects": [
+                      {
+                        "Type": "*fyne.Container",
+                        "Layout": "Grid",
+                        "Name": "infoBar",
+                        "Objects": [
+                          {
+                            "Type": "*widget.Label",
+                            "Struct": {
+                              "Hidden": false,
+                              "Text": "FyshOS",
+                              "Alignment": 0,
+                              "Wrapping": 0,
+                              "TextStyle": {
+                                "Bold": true,
+                                "Italic": false,
+                                "Monospace": false,
+                                "Symbol": false,
+                                "TabWidth": 0,
+                                "Underline": false,
+                                "Strikethrough": false
+                              },
+                              "Truncation": 0,
+                              "Importance": 0,
+                              "SizeName": "",
+                              "Selectable": false
+                            }
+                          },
+                          {
+                            "Type": "*widget.Label",
+                            "Struct": {
+                              "Hidden": false,
+                              "Text": "Host",
+                              "Alignment": 0,
+                              "Wrapping": 0,
+                              "TextStyle": {
+                                "Bold": true,
+                                "Italic": false,
+                                "Monospace": false,
+                                "Symbol": false,
+                                "TabWidth": 0,
+                                "Underline": false,
+                                "Strikethrough": false
+                              },
+                              "Truncation": 0,
+                              "Importance": 0,
+                              "SizeName": "",
+                              "Selectable": false
+                            }
+                          },
+                          {
+                            "Type": "*widget.Label",
+                            "Struct": {
+                              "Hidden": false,
+                              "Text": "Uptime",
+                              "Alignment": 0,
+                              "Wrapping": 0,
+                              "TextStyle": {
+                                "Bold": true,
+                                "Italic": false,
+                                "Monospace": false,
+                                "Symbol": false,
+                                "TabWidth": 0,
+                                "Underline": false,
+                                "Strikethrough": false
+                              },
+                              "Truncation": 0,
+                              "Importance": 0,
+                              "SizeName": "",
+                              "Selectable": false
+                            }
+                          }
+                        ],
+                        "Properties": {
+                          "count": "3",
+                          "grid_type": "Columns",
+                          "layout": "Grid",
+                          "name": "infoBar"
+                        }
+                      },
+                      {
+                        "Type": "*fyne.Container",
+                        "Layout": "VBox",
+                        "Objects": [
+                          {
+                            "Type": "*widget.RichText",
+                            "Struct": {
+                              "Hidden": false,
+                              "Segments": [
+                                {
+                                  "Style": {
+                                    "Alignment": 0,
+                                    "ColorName": "",
+                                    "Inline": true,
+                                    "SizeName": "",
+                                    "TextStyle": {
+                                      "Bold": true,
+                                      "Italic": false,
+                                      "Monospace": false,
+                                      "Symbol": false,
+                                      "TabWidth": 0,
+                                      "Underline": false,
+                                      "Strikethrough": false
+                                    },
+                                    "QuotingDepth": 0
+                                  },
+                                  "Text": "System Overview"
+                                },
+                                {
+                                  "Style": {
+                                    "Alignment": 0,
+                                    "ColorName": "",
+                                    "Inline": false,
+                                    "SizeName": "",
+                                    "TextStyle": {
+                                      "Bold": false,
+                                      "Italic": false,
+                                      "Monospace": false,
+                                      "Symbol": false,
+                                      "TabWidth": 0,
+                                      "Underline": false,
+                                      "Strikethrough": false
+                                    },
+                                    "QuotingDepth": 0
+                                  },
+                                  "Text": ""
+                                },
+                                {
+                                  "Style": {
+                                    "Alignment": 0,
+                                    "ColorName": "",
+                                    "Inline": true,
+                                    "SizeName": "",
+                                    "TextStyle": {
+                                      "Bold": false,
+                                      "Italic": false,
+                                      "Monospace": false,
+                                      "Symbol": false,
+                                      "TabWidth": 0,
+                                      "Underline": false,
+                                      "Strikethrough": false
+                                    },
+                                    "QuotingDepth": 0
+                                  },
+                                  "Text": "A quick look at your system's health and resource usage"
+                                },
+                                {
+                                  "Style": {
+                                    "Alignment": 0,
+                                    "ColorName": "",
+                                    "Inline": false,
+                                    "SizeName": "",
+                                    "TextStyle": {
+                                      "Bold": false,
+                                      "Italic": false,
+                                      "Monospace": false,
+                                      "Symbol": false,
+                                      "TabWidth": 0,
+                                      "Underline": false,
+                                      "Strikethrough": false
+                                    },
+                                    "QuotingDepth": 0
+                                  },
+                                  "Text": ""
+                                }
+                              ],
+                              "Wrapping": 0,
+                              "Scroll": 3,
+                              "Truncation": 0
+                            },
+                            "Properties": {
+                              "text": "## System Overview\n\nA quick look at your system's health and resource usage"
+                            }
+                          },
+                          {
+                            "Type": "*fyne.Container",
+                            "Layout": "Grid",
+                            "Name": "stats",
+                            "Objects": [
+                              {
+                                "Type": "*widget.Label",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "CPU graph",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": false,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              },
+                              {
+                                "Type": "*widget.Label",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "Memory graph",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": false,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              },
+                              {
+                                "Type": "*widget.Label",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "Storage graph",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": false,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              },
+                              {
+                                "Type": "*widget.Label",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "Network graph",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": false,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              }
+                            ],
+                            "Properties": {
+                              "count": "4",
+                              "grid_type": "Columns",
+                              "layout": "Grid",
+                              "name": "stats"
+                            }
+                          }
+                        ],
+                        "Properties": {
+                          "dir": "vertical",
+                          "layout": "VBox"
+                        }
+                      },
+                      {
+                        "Type": "*fyne.Container",
+                        "Layout": "Grid",
+                        "Objects": [
+                          {
+                            "Type": "*fyne.Container",
+                            "Layout": "Border",
+                            "Name": "resourcePanel",
+                            "Objects": [
+                              {
+                                "Type": "*widget.Label",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "Resource Usage",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": true,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              },
+                              {
+                                "Type": "*widget.Label",
+                                "Name": "resourceGraph",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "Resource graph",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": false,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              }
+                            ],
+                            "Properties": {
+                              "bottom": "",
+                              "layout": "Border",
+                              "left": "",
+                              "name": "resourcePanel",
+                              "right": "",
+                              "top": "0"
+                            }
+                          },
+                          {
+                            "Type": "*fyne.Container",
+                            "Layout": "Border",
+                            "Name": "processPanel",
+                            "Objects": [
+                              {
+                                "Type": "*widget.Label",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "Text": "Top Processes",
+                                  "Alignment": 0,
+                                  "Wrapping": 0,
+                                  "TextStyle": {
+                                    "Bold": true,
+                                    "Italic": false,
+                                    "Monospace": false,
+                                    "Symbol": false,
+                                    "TabWidth": 0,
+                                    "Underline": false,
+                                    "Strikethrough": false
+                                  },
+                                  "Truncation": 0,
+                                  "Importance": 0,
+                                  "SizeName": "",
+                                  "Selectable": false
+                                }
+                              },
+                              {
+                                "Type": "*widget.Table",
+                                "Name": "topProcesses",
+                                "Struct": {
+                                  "Hidden": false,
+                                  "ShowHeaderRow": false,
+                                  "ShowHeaderColumn": false,
+                                  "StickyRowCount": 0,
+                                  "StickyColumnCount": 0,
+                                  "HideSeparators": false
+                                }
+                              }
+                            ],
+                            "Properties": {
+                              "bottom": "",
+                              "layout": "Border",
+                              "left": "",
+                              "name": "processPanel",
+                              "right": "",
+                              "top": "0"
+                            }
+                          }
+                        ],
+                        "Properties": {
+                          "layout": "Grid"
+                        }
+                      }
+                    ],
+                    "Properties": {
+                      "bottom": "0",
+                      "layout": "Border",
+                      "left": "",
+                      "right": "",
+                      "top": "1"
+                    }
+                  },
+                  "Icon": "HomeIcon",
+                  "Text": "Overview"
+                },
+                {
+                  "Content": {
+                    "Type": "*fyne.Container",
+                    "Layout": "Stack",
+                    "Name": "processesTab",
+                    "Objects": null,
+                    "Properties": {
+                      "layout": "Stack",
+                      "name": "processesTab"
+                    }
+                  },
+                  "Icon": "ListIcon",
+                  "Text": "Processes"
+                },
+                {
+                  "Content": {
+                    "Type": "*fyne.Container",
+                    "Layout": "Stack",
+                    "Name": "resourcesTab",
+                    "Objects": null,
+                    "Properties": {
+                      "layout": "Stack",
+                      "name": "resourcesTab"
+                    }
+                  },
+                  "Icon": "ComputerIcon",
+                  "Text": "Resources"
+                },
+                {
+                  "Content": {
+                    "Type": "*fyne.Container",
+                    "Layout": "Stack",
+                    "Name": "storageTab",
+                    "Objects": null,
+                    "Properties": {
+                      "layout": "Stack",
+                      "name": "storageTab"
+                    }
+                  },
+                  "Icon": "StorageIcon",
+                  "Text": "Storage"
+                },
+                {
+                  "Content": {
+                    "Type": "*fyne.Container",
+                    "Layout": "Stack",
+                    "Name": "settingsTab",
+                    "Objects": null,
+                    "Properties": {
+                      "layout": "Stack",
+                      "name": "settingsTab"
+                    }
+                  },
+                  "Icon": "SettingsIcon",
+                  "Text": "Settings"
+                }
+              ],
+              "SelectedIndex": 0,
+              "TabLocation": ""
+            }
+          },
+          {
+            "Type": "*fyne.Container",
+            "Layout": "VBox",
+            "Objects": [
+              {
+                "Type": "*fyne.Container",
+                "Layout": "HBox",
+                "Objects": [
+                  {
+                    "Type": "*layout.Spacer",
+                    "Struct": {
+                      "FixHorizontal": false,
+                      "FixVertical": false
+                    }
+                  },
+                  {
+                    "Type": "*canvas.Image",
+                    "Name": "logo",
+                    "Struct": {
+                      "Hidden": false,
+                      "File": "Icon.png",
+                      "Resource": null,
+                      "Image": null,
+                      "Translucency": 0,
+                      "FillMode": 0,
+                      "ScaleMode": 0,
+                      "CornerRadius": 0
+                    },
+                    "Properties": {
+                      "minHeight": "32",
+                      "minWidth": "32"
+                    }
+                  },
+                  {
+                    "Type": "*widget.RichText",
+                    "Struct": {
+                      "Hidden": false,
+                      "Segments": [
+                        {
+                          "Style": {
+                            "Alignment": 0,
+                            "ColorName": "foreground",
+                            "Inline": true,
+                            "SizeName": "text",
+                            "TextStyle": {
+                              "Bold": true,
+                              "Italic": false,
+                              "Monospace": false,
+                              "Symbol": false,
+                              "TabWidth": 0,
+                              "Underline": false,
+                              "Strikethrough": false
+                            },
+                            "QuotingDepth": 0
+                          },
+                          "Text": "FyshEye"
+                        },
+                        {
+                          "Style": {
+                            "Alignment": 0,
+                            "ColorName": "foreground",
+                            "Inline": false,
+                            "SizeName": "text",
+                            "TextStyle": {
+                              "Bold": false,
+                              "Italic": false,
+                              "Monospace": false,
+                              "Symbol": false,
+                              "TabWidth": 0,
+                              "Underline": false,
+                              "Strikethrough": false
+                            },
+                            "QuotingDepth": 0
+                          },
+                          "Text": ""
+                        }
+                      ],
+                      "Wrapping": 0,
+                      "Scroll": 3,
+                      "Truncation": 0
+                    },
+                    "Properties": {
+                      "text": "### FyshEye"
+                    }
+                  }
+                ],
+                "Properties": {
+                  "dir": "horizontal",
+                  "layout": "HBox"
+                }
+              }
+            ],
+            "Properties": {
+              "dir": "vertical",
+              "layout": "VBox"
+            }
+          }
+        ],
+        "Properties": {
+          "dir": "vertical",
+          "layout": "Stack"
+        }
+      },
+      "Name": ""
+    }
+  ]
+}
