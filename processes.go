@@ -8,9 +8,11 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 const (
@@ -31,13 +33,20 @@ type processList struct {
 	count  *widget.Label
 	table  *widget.Table
 
-	shown   []procInfo
+	all     []procInfo // every process, as of the last update shown
+	shown   []procInfo // those matching the search, in the order listed
 	sortCol int
 	reverse bool
+
+	win         fyne.Window
+	paused      bool
+	selected    int32 // PID of the chosen process, 0 for none
+	pause       *widget.Button
+	quit, force *widget.Button
 }
 
 func (g *gui) setupProcesses(m *monitor) *processList {
-	p := &processList{m: m, sortCol: colCPU}
+	p := &processList{m: m, sortCol: colCPU, win: g.win}
 
 	p.search = widget.NewEntry()
 	p.search.SetPlaceHolder("Search by name, user or PID")
@@ -64,11 +73,32 @@ func (g *gui) setupProcesses(m *monitor) *processList {
 		return b
 	}
 	p.table.UpdateHeader = p.updateHeader
-	p.table.OnSelected = func(widget.TableCellID) {
-		p.table.UnselectAll() // the rows move as usage changes, so a selection means little
+	p.table.OnSelected = func(id widget.TableCellID) {
+		// rows move as usage changes, so keep track of the process and not the row
+		p.table.UnselectAll()
+		if id.Row < 0 || id.Row >= len(p.shown) {
+			return
+		}
+		if pid := p.shown[id.Row].PID; pid == p.selected {
+			p.selected = 0
+		} else {
+			p.selected = pid
+		}
+		p.update()
 	}
 
-	top := container.NewBorder(nil, nil, nil, p.count, p.search)
+	p.pause = widget.NewButtonWithIcon("", theme.MediaPauseIcon(), p.togglePause)
+	p.quit = widget.NewButton("Quit", func() {
+		p.confirmEnd(false)
+	})
+	p.force = widget.NewButton("Force Quit", func() {
+		p.confirmEnd(true)
+	})
+	p.force.Importance = widget.DangerImportance
+	p.quit.Disable()
+	p.force.Disable()
+
+	top := container.NewBorder(nil, nil, nil, container.NewHBox(p.count, p.pause, p.quit, p.force), p.search)
 	list := newCard(nil, fitTable(p.table, 6, 0, 90, 130, 90, 110))
 
 	g.processesTab.Layout = layout.NewBorderLayout(top, nil, nil, nil)
@@ -98,6 +128,7 @@ func (p *processList) updateCell(id widget.TableCellID, cell fyne.CanvasObject) 
 	case colMemory:
 		setProcessCell(cell, formatBytes(float64(info.Memory)), fyne.TextAlignTrailing, nil)
 	}
+	selectProcessCell(cell, info.PID == p.selected)
 }
 
 func (p *processList) updateHeader(id widget.TableCellID, cell fyne.CanvasObject) {
@@ -156,8 +187,85 @@ func (p *processList) less(a, b procInfo) bool {
 	return a.PID < b.PID
 }
 
+// togglePause holds the list still so it can be read, or lets it update again.
+func (p *processList) togglePause() {
+	p.paused = !p.paused
+	if p.paused {
+		p.pause.SetIcon(theme.MediaPlayIcon())
+	} else {
+		p.pause.SetIcon(theme.MediaPauseIcon())
+	}
+	p.update()
+}
+
+// chosen returns the selected process, if it is still running.
+func (p *processList) chosen() (procInfo, bool) {
+	for _, info := range p.all {
+		if info.PID == p.selected {
+			return info, true
+		}
+	}
+	return procInfo{}, false
+}
+
+// confirmEnd checks that the selected process should be ended, then asks it
+// to quit or, when forced, stops it without giving it the chance to tidy up.
+func (p *processList) confirmEnd(force bool) {
+	info, ok := p.chosen()
+	if !ok {
+		return
+	}
+
+	title := "Quit Process"
+	message := fmt.Sprintf("Ask %s (PID %d) to quit?", info.Name, info.PID)
+	if force {
+		title = "Force Quit Process"
+		message = fmt.Sprintf("Force %s (PID %d) to quit?\nAny unsaved changes in it will be lost.", info.Name, info.PID)
+	}
+	confirm := dialog.NewConfirm(title, message, func(yes bool) {
+		if !yes {
+			return
+		}
+		if err := endProcess(info, force); err != nil {
+			dialog.ShowError(err, p.win)
+			return
+		}
+		p.m.refreshNow()
+	}, p.win)
+	confirm.SetConfirmText(strings.TrimSuffix(title, " Process"))
+	confirm.SetDismissText("Cancel")
+	if force {
+		confirm.SetConfirmImportance(widget.DangerImportance)
+	}
+	confirm.Show()
+}
+
+func endProcess(info procInfo, force bool) error {
+	proc, err := process.NewProcess(info.PID)
+	if err != nil {
+		return fmt.Errorf("%s is no longer running", info.Name)
+	}
+	// make sure the PID has not been taken by something else in the meantime
+	if name, err := proc.Name(); err != nil || name != info.Name {
+		return fmt.Errorf("%s is no longer running", info.Name)
+	}
+
+	if force {
+		err = proc.Kill()
+	} else {
+		err = proc.Terminate()
+	}
+	if err != nil {
+		return fmt.Errorf("could not quit %s: %w", info.Name, err)
+	}
+	return nil
+}
+
 func (p *processList) update() {
-	all := p.m.latest.Procs
+	if !p.paused || p.all == nil {
+		p.all = p.m.latest.Procs
+	}
+	all := p.all
 	query := strings.ToLower(strings.TrimSpace(p.search.Text))
 
 	shown := make([]procInfo, 0, len(all))
@@ -177,10 +285,25 @@ func (p *processList) update() {
 	})
 	p.shown = shown
 
-	if len(shown) == len(all) {
-		p.count.SetText(fmt.Sprintf("%d processes", len(all)))
+	count := fmt.Sprintf("%d processes", len(all))
+	if len(shown) != len(all) {
+		count = fmt.Sprintf("%d of %d processes", len(shown), len(all))
+	}
+	if p.paused {
+		count += " · paused"
+	}
+	p.count.SetText(count)
+
+	// forget the selection once its process has gone
+	if _, running := p.chosen(); !running {
+		p.selected = 0
+	}
+	if p.selected == 0 {
+		p.quit.Disable()
+		p.force.Disable()
 	} else {
-		p.count.SetText(fmt.Sprintf("%d of %d processes", len(shown), len(all)))
+		p.quit.Enable()
+		p.force.Enable()
 	}
 	p.table.Refresh()
 }

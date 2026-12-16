@@ -243,12 +243,24 @@ func newProcessCell() fyne.CanvasObject {
 	l.Truncation = fyne.TextTruncateEllipsis
 	icon := widget.NewIcon(nil)
 	icon.Hide()
-	return container.NewBorder(nil, nil, icon, nil, l)
+	highlight := canvas.NewRectangle(color.Transparent)
+	highlight.Hide()
+	return container.NewStack(highlight, container.NewBorder(nil, nil, icon, nil, l))
+}
+
+// selectProcessCell shows a cell from newProcessCell as part of the chosen row.
+func selectProcessCell(cell fyne.CanvasObject, selected bool) {
+	highlight := cell.(*fyne.Container).Objects[0].(*canvas.Rectangle)
+	highlight.FillColor = theme.Color(theme.ColorNameSelection)
+	if selected != highlight.Visible() {
+		highlight.Hidden = !selected
+	}
+	highlight.Refresh()
 }
 
 // setProcessCell updates a cell from newProcessCell, a nil icon hiding it.
 func setProcessCell(cell fyne.CanvasObject, text string, align fyne.TextAlign, res fyne.Resource) {
-	c := cell.(*fyne.Container)
+	c := cell.(*fyne.Container).Objects[1].(*fyne.Container)
 	l, icon := c.Objects[0].(*widget.Label), c.Objects[1].(*widget.Icon)
 	if res == nil {
 		icon.Hide()
