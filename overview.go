@@ -39,9 +39,7 @@ func newStatCard(title string, icon fyne.Resource, accent color.NRGBA) *statCard
 func (c *statCard) set(value, detail string, points int, series ...chartSeries) {
 	c.value.SetText(value)
 	c.detail.SetText(detail)
-	c.graph.Series = series
-	c.graph.Points = points
-	c.graph.Refresh()
+	c.graph.set(points, series...)
 }
 
 // infoItem is an entry in the bar along the bottom of the overview.
@@ -105,10 +103,8 @@ func (g *gui) setupOverview(m *monitor) *overview {
 	g.stats.Objects = []fyne.CanvasObject{o.cpu.box, o.memory.box, o.storage.box, network}
 
 	// the main graph
-	o.usage = newChart(60)
+	o.usage = newGraph(60, formatPercent)
 	o.usage.Max = 100
-	o.usage.Grid = true
-	o.usage.Format = formatPercent
 	o.cpuLegend = newLegendItem(colorCPU, "CPU")
 	o.memLegend = newLegendItem(colorMemory, "Memory")
 	o.legend = newLegend(o.cpuLegend, o.memLegend)
@@ -194,19 +190,13 @@ func (o *overview) update() {
 
 	o.netDown.SetText(formatRate(s.NetDown))
 	o.netUp.SetText(formatRate(s.NetUp))
-	o.netGraph.Series = []chartSeries{
-		{Color: colorCPU, Values: m.netDown.last(points)},
-		{Color: colorNetwork, Values: m.netUp.last(points)},
-	}
-	o.netGraph.Points = points
-	o.netGraph.Refresh()
+	o.netGraph.set(points,
+		chartSeries{Color: colorCPU, Values: m.netDown.last(points)},
+		chartSeries{Color: colorNetwork, Values: m.netUp.last(points)})
 
-	o.usage.Series = []chartSeries{
-		{Color: colorMemory, Values: m.mem.last(points), Fill: true},
-		{Color: colorCPU, Values: m.cpu.last(points), Fill: true},
-	}
-	o.usage.Points = points
-	o.usage.Refresh()
+	o.usage.set(points,
+		chartSeries{Name: "Memory", Color: colorMemory, Values: m.mem.last(points), Fill: true},
+		chartSeries{Name: "CPU", Color: colorCPU, Values: m.cpu.last(points), Fill: true})
 	setLegend(o.legend, map[*legendItem]string{
 		o.cpuLegend: fmt.Sprintf("CPU (%s)", formatPercent(s.CPU)),
 		o.memLegend: fmt.Sprintf("Memory (%s)", formatPercent(s.MemPercent)),

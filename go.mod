@@ -4,6 +4,7 @@ go 1.24.0
 
 require (
 	fyne.io/fyne/v2 v2.8.5
+	fyne.io/x/fyne v0.0.0
 	github.com/jackmordaunt/icns/v3 v3.0.1
 	github.com/shirou/gopsutil/v4 v4.26.8
 	golang.org/x/image v0.24.0
@@ -52,3 +53,5 @@ require (
 	golang.org/x/text v0.22.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace fyne.io/x/fyne => github.com/metal3d/fyne-x v0.0.0-20261214115831-ec2bbed3b46c

@@ -17,11 +17,10 @@ type resourcePane struct {
 	box     *fyne.Container
 }
 
-func newResourcePane(title string, icon fyne.Resource, legend ...*legendItem) *resourcePane {
-	p := &resourcePane{summary: widget.NewLabel(""), graph: newChart(50), footer: container.NewVBox()}
+func newResourcePane(title string, icon fyne.Resource, format func(float64) string, legend ...*legendItem) *resourcePane {
+	p := &resourcePane{summary: widget.NewLabel(""), graph: newGraph(50, format), footer: container.NewVBox()}
 	p.summary.Alignment = fyne.TextAlignTrailing
 	p.summary.Truncation = fyne.TextTruncateEllipsis
-	p.graph.Grid = true
 
 	header := container.NewBorder(nil, nil,
 		container.NewHBox(sizedIcon(icon, 24), boldLabel(title)), nil, p.summary)
@@ -41,19 +40,17 @@ type resources struct {
 func (g *gui) setupResources(m *monitor) *resources {
 	r := &resources{m: m}
 
-	r.cpu = newResourcePane("CPU", iconCPU)
+	r.cpu = newResourcePane("CPU", iconCPU, formatPercent)
 	r.cpu.graph.Max = 100
-	r.cpu.graph.Format = formatPercent
 
-	r.memory = newResourcePane("Memory", iconMemory,
+	r.memory = newResourcePane("Memory", iconMemory, formatPercent,
 		newLegendItem(colorMemory, "Memory"), newLegendItem(colorAlt, "Swap"))
 	r.memory.graph.Max = 100
-	r.memory.graph.Format = formatPercent
 
-	r.network = newResourcePane("Network", iconNetwork,
+	r.network = newResourcePane("Network", iconNetwork, formatRate,
 		newLegendItem(colorCPU, "Download"), newLegendItem(colorNetwork, "Upload"))
 	r.network.graph.Floor = 64 * 1024
-	r.network.graph.Format = formatRate
+	r.network.graph.Binary = true
 
 	g.resourcesTab.Layout = layout.NewGridLayoutWithRows(3)
 	g.resourcesTab.Objects = []fyne.CanvasObject{r.cpu.box, r.memory.box, r.network.box}
@@ -62,9 +59,7 @@ func (g *gui) setupResources(m *monitor) *resources {
 
 func (p *resourcePane) set(summary string, points int, series ...chartSeries) {
 	p.summary.SetText(summary)
-	p.graph.Series = series
-	p.graph.Points = points
-	p.graph.Refresh()
+	p.graph.set(points, series...)
 }
 
 func (r *resources) update() {
@@ -75,11 +70,11 @@ func (r *resources) update() {
 	if m.perCore {
 		faint := colorCPU
 		faint.A = 0x50
-		for _, core := range m.cores {
-			cpu = append(cpu, chartSeries{Color: faint, Values: core.last(points), Width: 1})
+		for i, core := range m.cores {
+			cpu = append(cpu, chartSeries{Name: fmt.Sprintf("Core %d", i+1), Color: faint, Values: core.last(points)})
 		}
 	}
-	cpu = append(cpu, chartSeries{Color: colorCPU, Values: m.cpu.last(points), Fill: true})
+	cpu = append(cpu, chartSeries{Name: "CPU", Color: colorCPU, Values: m.cpu.last(points), Fill: true})
 	r.cpu.set(fmt.Sprintf("%s · %s · Load %.2f  %.2f  %.2f", formatPercent(s.CPU), formatCores(s.Cores),
 		s.Load[0], s.Load[1], s.Load[2]), points, cpu...)
 
@@ -88,13 +83,13 @@ func (r *resources) update() {
 		memory += " · Swap " + formatUsage(s.SwapUsed, s.SwapTotal)
 	}
 	r.memory.set(memory, points,
-		chartSeries{Color: colorMemory, Values: m.mem.last(points), Fill: true},
-		chartSeries{Color: colorAlt, Values: m.swap.last(points)})
+		chartSeries{Name: "Memory", Color: colorMemory, Values: m.mem.last(points), Fill: true},
+		chartSeries{Name: "Swap", Color: colorAlt, Values: m.swap.last(points)})
 
 	// each rate is followed by the total since the system started
 	r.network.set(fmt.Sprintf("Down %s (%s) · Up %s (%s)",
 		formatRate(s.NetDown), formatBytes(float64(s.NetRecv)),
 		formatRate(s.NetUp), formatBytes(float64(s.NetSent))), points,
-		chartSeries{Color: colorCPU, Values: m.netDown.last(points), Fill: true},
-		chartSeries{Color: colorNetwork, Values: m.netUp.last(points)})
+		chartSeries{Name: "Download", Color: colorCPU, Values: m.netDown.last(points), Fill: true},
+		chartSeries{Name: "Upload", Color: colorNetwork, Values: m.netUp.last(points)})
 }

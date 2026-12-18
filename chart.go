@@ -1,15 +1,13 @@
 package main
 
 import (
-	"image"
 	"image/color"
-	"math"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	"golang.org/x/image/vector"
+	"fyne.io/x/fyne/widget/charts"
 )
 
 var (
@@ -47,349 +45,185 @@ func (h *history) last(n int) []float64 {
 }
 
 type chartSeries struct {
+	Name   string // shown when the pointer is over the line
 	Color  color.NRGBA
 	Values []float64
-	Fill   bool    // shade the area under the line
-	Width  float32 // line width, 2 if not set
+	Fill   bool // shade the area under the line
 }
 
+// The chart widget keeps these margins around its plot whether or not there is
+// anything to show in them, and draws its scale this far from the plot.
+const (
+	chartMarginLeft   = 46
+	chartMarginRight  = 12
+	chartMarginTop    = 10
+	chartMarginBottom = 24
+	chartLabelGap     = 8
+)
+
 // chart is a line graph of one or more series, the newest value at the right.
-// It draws a plain sparkline unless Grid or Format are set.
+// It fits a fyne-x line chart to the space, which is a plain sparkline unless
+// it was made with a format for its scale.
 type chart struct {
 	widget.BaseWidget
 
-	Series []chartSeries
-	Points int                  // how many values fit across the graph
-	Max    float64              // top of the scale, 0 to fit the data
-	Floor  float64              // smallest scale to use when fitting the data
-	Grid   bool                 // draw grid lines behind the data
-	Format func(float64) string // label the scale using this, if set
-	Height float32              // minimum height
+	Max    float64 // top of the scale, 0 to fit the data
+	Floor  float64 // smallest scale to use when fitting the data
+	Binary bool    // the values are sizes, so the scale steps in multiples of 1024
+	Height float32 // minimum height
+
+	line   *charts.Chart
+	box    *fyne.Container
+	format func(float64) string
+	unit   float64       // what each unit of the scale stands for
+	pin    charts.Sample // the corner of the plot furthest from the latest value
+
+	widest, gutter float32 // the room the scale labels want, and what they have
 }
 
+// newChart makes a sparkline, with no grid or scale.
 func newChart(height float32) *chart {
-	c := &chart{Points: 60, Height: height}
+	return (&chart{}).setup(height, nil,
+		charts.WithGrid(false), charts.WithLabels(false), charts.WithLegend(false))
+}
+
+// newGraph makes a graph with a grid, a scale labelled using format and a
+// tooltip for the value under the pointer.
+func newGraph(height float32, format func(float64) string) *chart {
+	c := &chart{}
+	return c.setup(height, format,
+		charts.WithLegend(false), charts.WithYFormat(c.label), charts.WithTooltipFormatter(c.tip))
+}
+
+func (c *chart) setup(height float32, format func(float64) string, opts ...charts.Option) *chart {
+	c.Height = height
+	c.format = format
+	c.unit = 1
+	c.line = charts.NewLineChart(opts...)
+	c.box = container.New(chartLayout{c}, c.line)
 	c.ExtendBaseWidget(c)
 	return c
 }
 
-// scale returns the value at the top of the graph.
-func (c *chart) scale() float64 {
-	if c.Max > 0 {
-		return c.Max
+func (c *chart) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(c.box)
+}
+
+// set shows the latest values of each series, with room for points of them.
+func (c *chart) set(points int, series ...chartSeries) {
+	if points < 2 {
+		points = 2
 	}
 
-	top := 0.0
-	for _, s := range c.Series {
-		for _, v := range lastValues(s.Values, c.Points) {
-			top = math.Max(top, v)
-		}
-	}
-	top *= 1.15
-	if top < c.Floor {
+	top := c.Max
+	if top <= 0 {
 		top = c.Floor
 	}
-	if top <= 0 {
-		return 1
+	peak := top
+	lines := make([]charts.Series, len(series))
+	for i, s := range series {
+		values := lastValues(s.Values, points)
+		for _, v := range values {
+			peak = max(peak, v)
+		}
+		lines[i] = charts.Series{Name: s.Name, Color: s.Color, Fill: s.Fill,
+			Samples: make([]charts.Sample, len(values))}
 	}
-	if c.Format != nil {
-		// a labelled scale reads best in round numbers, sizes being powers of two
-		top = math.Pow(2, math.Ceil(math.Log2(top)))
+
+	// the scale steps in tens, so sizes are plotted in the unit they will be
+	// shown in for the labels to come out as round numbers
+	c.unit = 1
+	for c.Binary && peak/c.unit >= 1000 {
+		c.unit *= 1024
 	}
-	return top
+	for i, s := range series {
+		values := lastValues(s.Values, points)
+		for j, v := range values {
+			// the newest value is at zero, older ones step back from it
+			lines[i].Samples[j] = charts.Sample{X: float64(j - len(values) + 1), Y: v / c.unit}
+		}
+	}
+
+	// The chart fits its axes to the data. An overlay counts towards that but
+	// is not drawn without a second point, so one sets the extent of the plot.
+	pin := charts.Sample{X: float64(1 - points), Y: top / c.unit}
+	if pin != c.pin {
+		c.pin = pin
+		c.line.SetOverlay(charts.Series{Samples: []charts.Sample{pin}})
+	}
+
+	c.widest = 0
+	c.line.SetSeries(lines...)
+	if c.widest != c.gutter {
+		c.box.Layout.Layout(c.box.Objects, c.box.Size())
+	}
+}
+
+// label formats a value of the scale, noting how much room it needs.
+func (c *chart) label(v float64) string {
+	text := c.format(v * c.unit)
+	c.widest = fyne.Max(c.widest, fyne.MeasureText(text, chartTextSize(), fyne.TextStyle{}).Width)
+	return text
+}
+
+// tip describes the value under the pointer.
+func (c *chart) tip(info charts.HoverInfo) string {
+	text := c.format(info.Value * c.unit)
+	if all := c.line.Series(); info.Series >= 0 && info.Series < len(all) && all[info.Series].Name != "" {
+		text = all[info.Series].Name + ": " + text
+	}
+	return text
+}
+
+func chartTextSize() float32 {
+	return theme.TextSize() - 3
 }
 
 func lastValues(v []float64, n int) []float64 {
-	if n < 2 {
-		n = 2
-	}
 	if len(v) > n {
 		return v[len(v)-n:]
 	}
 	return v
 }
 
-func (c *chart) CreateRenderer() fyne.WidgetRenderer {
-	r := &chartRenderer{chart: c}
-	r.raster = canvas.NewRaster(r.draw)
-	r.objects = []fyne.CanvasObject{r.raster}
-	for i := range r.labels {
-		r.labels[i] = canvas.NewText("", color.White)
-		r.objects = append(r.objects, r.labels[i])
-	}
-	r.update()
-	return r
+// chartLayout sizes the line chart so that its plot fills the space, less the
+// room that the scale needs, rather than being inset by its fixed margins.
+type chartLayout struct {
+	c *chart
 }
 
-type chartRenderer struct {
-	chart   *chart
-	raster  *canvas.Raster
-	labels  [5]*canvas.Text
-	objects []fyne.CanvasObject
+func (l chartLayout) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(chartMarginLeft+60, l.c.Height)
 }
 
-func (r *chartRenderer) Destroy() {}
-
-func (r *chartRenderer) Objects() []fyne.CanvasObject {
-	return r.objects
-}
-
-// update refreshes the scale labels for the current data and theme.
-func (r *chartRenderer) update() {
-	top := r.chart.scale()
-	for i, l := range r.labels {
-		l.Hidden = r.chart.Format == nil
-		if l.Hidden {
-			continue
-		}
-		l.Text = r.chart.Format(top * float64(4-i) / 4)
-		l.Color = theme.Color(theme.ColorNamePlaceHolder)
-		l.TextSize = theme.Size(theme.SizeNameCaptionText)
-		l.Alignment = fyne.TextAlignTrailing
+func (l chartLayout) Layout(_ []fyne.CanvasObject, size fyne.Size) {
+	c := l.c
+	c.place(size)
+	if c.widest != c.gutter { // the labels are measured as the chart is laid out
+		c.gutter = c.widest
+		c.place(size)
 	}
 }
 
-func (r *chartRenderer) labelSize() fyne.Size {
-	if r.chart.Format == nil {
-		return fyne.Size{}
+func (c *chart) place(size fyne.Size) {
+	// leave a little room so that a line along the edge is not cut in half
+	left, top, bottom := float32(0), float32(1), float32(1)
+	if c.format != nil {
+		// the labels are centred on the grid, so the first and last overhang
+		half := fyne.MeasureText("0", chartTextSize(), fyne.TextStyle{}).Height / 2
+		left, top, bottom = c.gutter+chartLabelGap, half, half
 	}
 
-	var size fyne.Size
-	for _, l := range r.labels {
-		size = size.Max(l.MinSize())
-	}
-	return size
-}
-
-func (r *chartRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(r.labelSize().Width+60, r.chart.Height)
-}
-
-func (r *chartRenderer) Layout(size fyne.Size) {
-	text := r.labelSize()
-	if text.Width == 0 {
-		r.raster.Move(fyne.NewPos(0, 0))
-		r.raster.Resize(size)
-		return
-	}
-
-	// the plot is inset by half a line of text so the labels centre on the grid
-	left := text.Width + theme.Padding()
-	plot := fyne.NewSize(size.Width-left, size.Height-text.Height)
-	r.raster.Move(fyne.NewPos(left, text.Height/2))
-	r.raster.Resize(plot)
-	for i, l := range r.labels {
-		l.Move(fyne.NewPos(0, plot.Height*float32(i)/4))
-		l.Resize(fyne.NewSize(text.Width, text.Height))
-	}
-}
-
-func (r *chartRenderer) Refresh() {
-	r.update()
-	r.Layout(r.chart.Size())
-	for _, l := range r.labels {
-		l.Refresh()
-	}
-	r.raster.Refresh()
-}
-
-func (r *chartRenderer) draw(w, h int) image.Image {
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	if w < 4 || h < 4 {
-		return img
-	}
-
-	// work out how many pixels there are to each unit of size
-	px := float32(1)
-	if width := r.raster.Size().Width; width > 0 {
-		px = float32(w) / width
-	}
-
-	if r.chart.Grid {
-		line := toNRGBA(theme.Color(theme.ColorNameSeparator))
-		thick := int(px + 0.5)
-		if thick < 1 {
-			thick = 1
-		}
-		for i := 0; i <= 4; i++ {
-			y := (h - thick) * i / 4
-			fillRect(img, 0, y, w, y+thick, line)
-		}
-		for i := 0; i <= 6; i++ {
-			x := (w - thick) * i / 6
-			fillRect(img, x, 0, x+thick, h, line)
-		}
-	}
-
-	top := r.chart.scale()
-	slots := r.chart.Points
-	if slots < 2 {
-		slots = 2
-	}
-	for _, s := range r.chart.Series {
-		values := lastValues(s.Values, slots)
-		if len(values) < 2 {
-			continue
-		}
-
-		width := s.Width
-		if width == 0 {
-			width = 2
-		}
-		stroke := width * px
-		pad := stroke / 2
-		span := float32(h) - stroke
-
-		// the newest value sits on the right edge, older ones step back from it
-		pts := make([]point, len(values))
-		for i, v := range values {
-			slot := slots - len(values) + i
-			pts[i] = point{
-				x: float32(slot) / float32(slots-1) * float32(w-1),
-				y: pad + float32(1-clamp(v/top, 0, 1))*span,
-			}
-		}
-		pts = smooth(pts, pad, pad+span)
-
-		if s.Fill {
-			fillBelow(img, pts, s.Color)
-		}
-		strokeLine(img, pts, stroke, s.Color)
-	}
-	return img
-}
-
-type point struct {
-	x, y float32
-}
-
-// smooth turns the points into a curve that passes through each of them.
-func smooth(pts []point, minY, maxY float32) []point {
-	if len(pts) < 3 {
-		return pts
-	}
-
-	const steps = 8
-	at := func(i int) point {
-		if i < 0 {
-			return pts[0]
-		}
-		if i >= len(pts) {
-			return pts[len(pts)-1]
-		}
-		return pts[i]
-	}
-
-	out := make([]point, 0, (len(pts)-1)*steps+1)
-	for i := 0; i < len(pts)-1; i++ {
-		p0, p1, p2, p3 := at(i-1), at(i), at(i+1), at(i+2)
-		for j := 0; j < steps; j++ {
-			t := float32(j) / steps
-			t2, t3 := t*t, t*t*t
-			y := 0.5 * (2*p1.y + (p2.y-p0.y)*t + (2*p0.y-5*p1.y+4*p2.y-p3.y)*t2 + (3*p1.y-p0.y-3*p2.y+p3.y)*t3)
-			y = float32(math.Min(math.Max(float64(y), float64(minY)), float64(maxY)))
-			out = append(out, point{x: p1.x + (p2.x-p1.x)*t, y: y})
-		}
-	}
-	return append(out, pts[len(pts)-1])
-}
-
-// fillBelow shades the area under the line, fading out towards the bottom.
-func fillBelow(img *image.RGBA, pts []point, c color.NRGBA) {
-	h := img.Bounds().Dy()
-	seg := 0
-	for x := int(math.Ceil(float64(pts[0].x))); x <= int(pts[len(pts)-1].x); x++ {
-		for seg < len(pts)-2 && pts[seg+1].x < float32(x) {
-			seg++
-		}
-		a, b := pts[seg], pts[seg+1]
-		y := a.y
-		if b.x > a.x {
-			y += (b.y - a.y) * (float32(x) - a.x) / (b.x - a.x)
-		}
-
-		start := int(y)
-		for py := start; py < h; py++ {
-			alpha := 0.42 - 0.36*float32(py)/float32(h)
-			if py == start {
-				alpha *= 1 - (y - float32(start))
-			}
-			blend(img, x, py, c, alpha)
-		}
-	}
-}
-
-// strokeLine draws the line as a series of joined segments with round corners.
-func strokeLine(img *image.RGBA, pts []point, width float32, c color.NRGBA) {
-	b := img.Bounds()
-	z := vector.NewRasterizer(b.Dx(), b.Dy())
-	half := width / 2
-
-	for i, p := range pts {
-		// a small circle at each point rounds off the joins and the ends
-		const sides = 10
-		for j := 0; j <= sides; j++ {
-			angle := -2 * math.Pi * float64(j) / sides
-			x := p.x + half*float32(math.Cos(angle))
-			y := p.y + half*float32(math.Sin(angle))
-			if j == 0 {
-				z.MoveTo(x, y)
-			} else {
-				z.LineTo(x, y)
-			}
-		}
-		z.ClosePath()
-
-		if i == len(pts)-1 {
-			break
-		}
-		q := pts[i+1]
-		dx, dy := q.x-p.x, q.y-p.y
-		length := float32(math.Hypot(float64(dx), float64(dy)))
-		if length == 0 {
-			continue
-		}
-		nx, ny := -dy/length*half, dx/length*half
-		z.MoveTo(p.x+nx, p.y+ny)
-		z.LineTo(q.x+nx, q.y+ny)
-		z.LineTo(q.x-nx, q.y-ny)
-		z.LineTo(p.x-nx, p.y-ny)
-		z.ClosePath()
-	}
-
-	z.Draw(img, b, image.NewUniform(c), image.Point{})
-}
-
-func fillRect(img *image.RGBA, x1, y1, x2, y2 int, c color.NRGBA) {
-	for y := y1; y < y2; y++ {
-		for x := x1; x < x2; x++ {
-			blend(img, x, y, c, 1)
-		}
-	}
-}
-
-// blend draws the colour over a pixel at the given opacity.
-func blend(img *image.RGBA, x, y int, c color.NRGBA, alpha float32) {
-	if !(image.Point{X: x, Y: y}).In(img.Rect) {
-		return
-	}
-
-	a := alpha * float32(c.A) / 255
-	i := img.PixOffset(x, y)
-	pix := img.Pix[i : i+4 : i+4]
-	pix[0] = uint8(float32(c.R)*a + float32(pix[0])*(1-a))
-	pix[1] = uint8(float32(c.G)*a + float32(pix[1])*(1-a))
-	pix[2] = uint8(float32(c.B)*a + float32(pix[2])*(1-a))
-	pix[3] = uint8(255*a + float32(pix[3])*(1-a))
-}
-
-func toNRGBA(c color.Color) color.NRGBA {
-	return color.NRGBAModel.Convert(c).(color.NRGBA)
+	c.line.Move(fyne.NewPos(left-chartMarginLeft, top-chartMarginTop))
+	c.line.Resize(fyne.NewSize(
+		size.Width-left+chartMarginLeft+chartMarginRight,
+		size.Height-top-bottom+chartMarginTop+chartMarginBottom))
 }
 
 // mix blends from one colour towards another by the given amount.
 func mix(from, to color.Color, amount float32) color.NRGBA {
-	a, b := toNRGBA(from), toNRGBA(to)
+	a := color.NRGBAModel.Convert(from).(color.NRGBA)
+	b := color.NRGBAModel.Convert(to).(color.NRGBA)
 	part := func(x, y uint8) uint8 {
 		return uint8(float32(x) + (float32(y)-float32(x))*amount)
 	}

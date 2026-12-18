@@ -2,96 +2,77 @@ package main
 
 import (
 	"fmt"
-	"image/color"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"fyne.io/x/fyne/widget/charts"
 )
 
 const pieSize = 120
 
-// volumePie shows how full a volume is as a pie chart with its details below.
+// volumePie shows how full a volume is as a pie chart, its name below.
 type volumePie struct {
-	widget.BaseWidget
-	volume volumeInfo
+	pie    *charts.Chart
+	name   *widget.Label
+	box    *fyne.Container
+	legend float32 // the width that the pie gives over to its legend
 }
 
 func newVolumePie() *volumePie {
-	p := &volumePie{}
-	p.ExtendBaseWidget(p)
+	p := &volumePie{
+		pie:  charts.NewPieChart(charts.WithLineWidth(0)),
+		name: widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+	}
+	p.name.Truncation = fyne.TextTruncateEllipsis
+	p.box = container.New(pieLayout{p}, p.pie, p.name)
 	return p
 }
 
 func (p *volumePie) set(v volumeInfo) {
-	if p.volume == v {
-		return
+	percent := clamp(v.Percent, 0, 100)
+	free := float64(v.Total) - float64(v.Used)
+	// a slice that is the whole pie is not drawn, so stop just short of that
+	share := clamp(percent, 0.01, 99.99)
+
+	// the legend of the pie, to its right, has how much space is used and free
+	used := fmt.Sprintf("Used %s (%s)", formatBytes(float64(v.Used)), formatPercent(percent))
+	left := "Free " + formatBytes(max(free, 0))
+	p.name.SetText(v.Mount)
+	p.pie.SetSlices(
+		charts.Slice{Name: used, Value: share, Color: colorStorage},
+		charts.Slice{Name: left, Value: 100 - share,
+			Color: mix(theme.Color(theme.ColorNameInputBackground), colorStorage, 0.25)})
+
+	// the legend is as wide as its longest line, with a marker and some space
+	legend := float32(0)
+	for _, text := range []string{used, left} {
+		legend = fyne.Max(legend, fyne.MeasureText(text, chartTextSize(), fyne.TextStyle{}).Width)
 	}
-	p.volume = v
-	p.Refresh()
-}
-
-func (p *volumePie) CreateRenderer() fyne.WidgetRenderer {
-	r := &pieRenderer{pie: p,
-		free:  canvas.NewCircle(color.Transparent),
-		used:  canvas.NewPieArc(0, 0, colorStorage),
-		name:  widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		usage: widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{}),
+	if legend += 32; legend != p.legend {
+		p.legend = legend
+		p.box.Layout.Layout(p.box.Objects, p.box.Size())
 	}
-	r.name.Truncation = fyne.TextTruncateEllipsis
-	r.update()
-	return r
 }
 
-type pieRenderer struct {
-	pie         *volumePie
-	free        *canvas.Circle
-	used        *canvas.Arc
-	name, usage *widget.Label
+// pieLayout puts the name of a volume beneath its pie, which is in the middle
+// of the space that the chart has left beside its legend.
+type pieLayout struct {
+	p *volumePie
 }
 
-func (r *pieRenderer) update() {
-	v := r.pie.volume
-	r.free.FillColor = mix(theme.Color(theme.ColorNameInputBackground), colorStorage, 0.25)
-	r.used.EndAngle = float32(clamp(v.Percent, 0, 100)) * 3.6
-	r.name.SetText(v.Mount)
-	r.usage.SetText(formatPercent(v.Percent) + " · " + formatUsage(v.Used, v.Total))
+func (l pieLayout) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(pieSize+theme.Padding()*40, pieSize+l.p.name.MinSize().Height)
 }
 
-func (r *pieRenderer) Destroy() {}
-
-func (r *pieRenderer) Layout(size fyne.Size) {
-	text := r.name.MinSize().Height
-	gap := text - theme.Padding()*2 // the labels carry padding, so sit them closer
-	side := fyne.Min(size.Width, size.Height-gap*2)
-	pos := fyne.NewPos((size.Width-side)/2, 0)
-	for _, o := range []fyne.CanvasObject{r.free, r.used} {
-		o.Move(pos)
-		o.Resize(fyne.NewSize(side, side))
-	}
-
-	r.name.Move(fyne.NewPos(0, side))
-	r.name.Resize(fyne.NewSize(size.Width, text))
-	r.usage.Move(fyne.NewPos(0, side+gap))
-	r.usage.Resize(fyne.NewSize(size.Width, text))
-}
-
-func (r *pieRenderer) MinSize() fyne.Size {
-	text := r.name.MinSize().Height
-	return fyne.NewSize(pieSize+theme.Padding()*12, pieSize+(text-theme.Padding()*2)*2+theme.Padding()*2)
-}
-
-func (r *pieRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.free, r.used, r.name, r.usage}
-}
-
-func (r *pieRenderer) Refresh() {
-	r.update()
-	r.free.Refresh()
-	r.used.Refresh()
+func (l pieLayout) Layout(_ []fyne.CanvasObject, size fyne.Size) {
+	text := l.p.name.MinSize().Height
+	l.p.pie.Move(fyne.NewPos(0, 0))
+	l.p.pie.Resize(fyne.NewSize(size.Width, size.Height-text))
+	l.p.name.Move(fyne.NewPos(0, size.Height-text))
+	l.p.name.Resize(fyne.NewSize(size.Width-l.p.legend, text))
 }
 
 // storage is the tab showing disk activity and how full each volume is.
@@ -106,10 +87,10 @@ type storage struct {
 func (g *gui) setupStorage(m *monitor) *storage {
 	s := &storage{m: m, row: container.NewHBox()}
 
-	s.activity = newResourcePane("Activity", iconStorage,
+	s.activity = newResourcePane("Activity", iconStorage, formatRate,
 		newLegendItem(colorStorage, "Read"), newLegendItem(colorAlt, "Write"))
 	s.activity.graph.Floor = 1024 * 1024
-	s.activity.graph.Format = formatRate
+	s.activity.graph.Binary = true
 
 	volumes := newCard(nil, container.NewBorder(boldLabel("Volumes"), nil, nil, nil,
 		container.NewHScroll(container.New(layout.NewCustomPaddedLayout(0, 12, 0, 0), s.row))))
@@ -124,8 +105,8 @@ func (s *storage) update() {
 	points := m.points()
 
 	s.activity.set(fmt.Sprintf("Read %s · Write %s", formatRate(latest.DiskRead), formatRate(latest.DiskWrit)), points,
-		chartSeries{Color: colorStorage, Values: m.diskRead.last(points), Fill: true},
-		chartSeries{Color: colorAlt, Values: m.diskWrit.last(points)})
+		chartSeries{Name: "Read", Color: colorStorage, Values: m.diskRead.last(points), Fill: true},
+		chartSeries{Name: "Write", Color: colorAlt, Values: m.diskWrit.last(points)})
 
 	// one pie for each volume found
 	if len(latest.Volumes) != len(s.pies) {
@@ -134,7 +115,7 @@ func (s *storage) update() {
 		for range latest.Volumes {
 			pie := newVolumePie()
 			s.pies = append(s.pies, pie)
-			s.row.Objects = append(s.row.Objects, pie)
+			s.row.Objects = append(s.row.Objects, pie.box)
 		}
 		s.row.Refresh()
 	}
