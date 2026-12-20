@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os/user"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,11 +26,19 @@ const (
 
 var processColumns = []string{"Name", "PID", "User", "CPU", "Memory"}
 
+const (
+	filterApps = "My apps"
+	filterMine = "My processes"
+	filterAll  = "All processes"
+)
+
 // processList is the searchable, sortable list of everything running.
 type processList struct {
 	m *monitor
 
 	search *widget.Entry
+	filter *widget.Select
+	me     string // the user running this app, empty if it is not known
 	count  *widget.Label
 	table  *widget.Table
 
@@ -58,6 +67,20 @@ func (g *gui) setupProcesses(m *monitor) *processList {
 		p.search.SetText("")
 	})
 	p.count = widget.NewLabel("")
+
+	// only the current user's apps are listed until asked for the rest
+	p.filter = widget.NewSelect([]string{filterApps, filterMine, filterAll}, nil)
+	p.filter.Selected = filterApps
+	if u, err := user.Current(); err == nil {
+		p.me = u.Username
+	} else {
+		p.filter.Selected = filterAll
+		p.filter.Disable()
+	}
+	p.filter.OnChanged = func(string) {
+		p.table.ScrollToTop()
+		p.update()
+	}
 
 	p.table = widget.NewTableWithHeaders(
 		func() (int, int) {
@@ -98,7 +121,7 @@ func (g *gui) setupProcesses(m *monitor) *processList {
 	p.quit.Disable()
 	p.force.Disable()
 
-	top := container.NewBorder(nil, nil, nil, container.NewHBox(p.count, p.pause, p.quit, p.force), p.search)
+	top := container.NewBorder(nil, nil, p.filter, container.NewHBox(p.count, p.pause, p.quit, p.force), p.search)
 	list := newCard(nil, fitTable(p.table, 6, 0, 90, 130, 90, 110))
 
 	g.processesTab.Layout = layout.NewBorderLayout(top, nil, nil, nil)
@@ -266,6 +289,20 @@ func (p *processList) update() {
 		p.all = p.m.latest.Procs
 	}
 	all := p.all
+	if scope := p.filter.Selected; scope != filterAll {
+		all = make([]procInfo, 0, len(p.all))
+		for _, info := range p.all {
+			if info.User != p.me {
+				continue
+			}
+			// an app is a process that has an icon, which can take a moment
+			// to load, the list being updated again once it has
+			if scope == filterApps && p.m.icons.get(info.Exe) == nil {
+				continue
+			}
+			all = append(all, info)
+		}
+	}
 	query := strings.ToLower(strings.TrimSpace(p.search.Text))
 
 	shown := make([]procInfo, 0, len(all))
@@ -294,8 +331,15 @@ func (p *processList) update() {
 	}
 	p.count.SetText(count)
 
-	// forget the selection once its process has gone
-	if _, running := p.chosen(); !running {
+	// forget the selection once its process has gone or been filtered out
+	listed := false
+	for _, info := range shown {
+		if info.PID == p.selected {
+			listed = true
+			break
+		}
+	}
+	if !listed {
 		p.selected = 0
 	}
 	if p.selected == 0 {
